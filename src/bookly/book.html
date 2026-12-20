@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Book an appointment</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f0f4f8;margin:0;color:#102a43}
+.box{max-width:560px;margin:40px auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 6px 24px #0001}
+h1{font-size:20px;margin-top:0}label{font-size:13px;color:#486581;display:block;margin:12px 0 4px}
+select,input{width:100%;padding:10px;border:1px solid #bcccdc;border-radius:8px;box-sizing:border-box;font-size:14px}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.slot{padding:8px;border:1px solid #9fb3c8;border-radius:8px;background:#fff;cursor:pointer}
+.slot.on{background:#2680c2;color:#fff;border-color:#2680c2}
+button.go{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:#2680c2;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+#msg{margin-top:12px;font-size:14px}
+</style></head><body><div class="box">
+<h1>Book an appointment</h1>
+<label>Service</label><select id="svc"></select>
+<label>With</label><select id="prov"></select>
+<label>Date</label><input type="date" id="day">
+<label>Available times <span id="tz"></span></label><div class="slots" id="slots"></div>
+<label>Your name</label><input id="name"><label>Email</label><input id="email" type="email">
+<button class="go" id="go">Confirm booking</button><div id="msg"></div></div>
+<script>
+const $=id=>document.getElementById(id);let pick=null;
+function opt(sel,items,label){for(const i of items){const o=document.createElement('option');o.value=i.id;o.textContent=label(i);sel.appendChild(o)}}
+async function loadSlots(){pick=null;const el=$('slots');el.innerHTML='';if(!$('day').value)return;
+ const r=await (await fetch(`/availability?provider_id=${$('prov').value}&service_id=${$('svc').value}&day=${$('day').value}`)).json();
+ $('tz').textContent=`(${r.tz})`;if(!r.slots.length){el.textContent='No times available';return}
+ for(const s of r.slots){const b=document.createElement('button');b.className='slot';b.textContent=s.local;
+ b.onclick=()=>{document.querySelectorAll('.slot').forEach(x=>x.classList.remove('on'));b.classList.add('on');pick=s.start};el.appendChild(b)}}
+(async()=>{const c=await (await fetch('/catalog')).json();opt($('svc'),c.services,s=>`${s.name} · ${s.minutes} min · $${(s.price_cents/100).toFixed(0)}`);
+ opt($('prov'),c.providers,p=>p.name);const t=new Date();t.setDate(t.getDate()+1);$('day').value=t.toISOString().slice(0,10);loadSlots()})();
+['svc','prov','day'].forEach(id=>$(id).onchange=loadSlots);
+$('go').onclick=async()=>{if(!pick){$('msg').textContent='Pick a time first';return}
+ const r=await fetch('/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider_id:+$('prov').value,service_id:+$('svc').value,start:pick,name:$('name').value,email:$('email').value})});
+ const j=await r.json();if(r.ok){$('msg').textContent=`Booked! Reference ${j.ref}. `;const a=document.createElement('a');a.href=`/bookings/${j.ref}.ics`;a.textContent='Add to calendar';$('msg').appendChild(a);loadSlots()}
+ else $('msg').textContent=typeof j.detail==='string'?j.detail:'Please check your details'};
+</script></body></html>
